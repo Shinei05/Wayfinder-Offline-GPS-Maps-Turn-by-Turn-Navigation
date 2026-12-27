@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1A73E8" />
+    <meta
+      name="description"
+      content="Wayfinder — Real-time offline GPS map tracking, downloadable street map regions, GPX trip recording, saved places, and offline turn-by-turn navigation."
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Wayfinder" />
+    <title>Wayfinder — Offline GPS Maps & Navigation</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <h1 class="sr-only">Wayfinder Offline GPS Maps and Turn-by-Turn Navigation</h1>
+
+    <!-- Full-Viewport Interactive Map -->
+    <main id="map-viewport" aria-label="Interactive street map">
+      <div id="map"></div>
+
+      <!-- Offline Area Selection Frame Overlay (visible when selecting download region) -->
+      <div id="region-selector-overlay" class="region-selector hidden" aria-hidden="true">
+        <div class="region-selector-frame" id="region-selector-frame">
+          <div class="region-corner tl"></div>
+          <div class="region-corner tr"></div>
+          <div class="region-corner bl"></div>
+          <div class="region-corner br"></div>
+          <span class="region-selector-hint">Pan or zoom map to frame offline area</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Active Turn-by-Turn Navigation Banner (Top) -->
+    <header id="nav-banner" class="nav-banner hidden" role="region" aria-label="Turn-by-turn instruction">
+      <div class="nav-banner-main">
+        <div id="nav-maneuver-icon" class="nav-maneuver-icon"></div>
+        <div class="nav-maneuver-text">
+          <div id="nav-step-distance" class="nav-step-distance">0 m</div>
+          <div id="nav-step-instruction" class="nav-step-instruction">Head north on Ayala Ave</div>
+        </div>
+        <button id="btn-nav-voice" class="nav-icon-btn" title="Toggle voice guidance" aria-label="Toggle voice guidance">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+      </div>
+      <div id="nav-then-bar" class="nav-then-bar">
+        <span class="nav-then-label">Then</span>
+        <span id="nav-next-instruction" class="nav-next-instruction">Continue straight</span>
+      </div>
+    </header>
+
+    <!-- Top-Left Google Maps-style Search Bar + Category Chips -->
+    <section id="top-search-cluster" class="top-search-cluster" aria-label="Search and categories">
+      <div class="search-bar-card">
+        <button id="btn-open-menu" class="icon-btn" title="Menu & Offline Tools" aria-label="Open menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <input
+          id="search-input"
+          type="search"
+          autocomplete="off"
+          placeholder="Search places or coordinates..."
+          aria-label="Search offline places or coordinates"
+        />
+        <button id="btn-clear-search" class="icon-btn hidden" title="Clear search" aria-label="Clear search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <div class="search-divider"></div>
+        <button id="btn-open-directions" class="directions-trigger-btn" title="Directions" aria-label="Directions">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21.71 11.29l-9-9a1 1 0 0 0-1.42 0l-9 9a1 1 0 0 0 0 1.42l9 9a1 1 0 0 0 1.42 0l9-9a1 1 0 0 0 0-1.42zM14 14.5V12h-4v3H8v-4a1 1 0 0 1 1-1h5V7.5l3.5 3.5-3.5 3.5z"/></svg>
+        </button>
+      </div>
+
+      <!-- Search Results Dropdown -->
+      <div id="search-results" class="search-results hidden" role="listbox" aria-label="Search results"></div>
+
+      <!-- Quick Offline Category Chips -->
+      <div id="category-chips" class="category-chips" role="toolbar" aria-label="Filter places by category">
+        <button class="chip-btn" data-category="saved" id="chip-saved">Saved</button>
+        <button class="chip-btn" data-category="food" id="chip-food">Food</button>
+        <button class="chip-btn" data-category="gas" id="chip-gas">Gas</button>
+        <button class="chip-btn" data-category="hospital" id="chip-hospital">Hospitals</button>
+        <button class="chip-btn" data-category="transit" id="chip-transit">Transit</button>
+        <button class="chip-btn" data-category="parking" id="chip-parking">Parking</button>
+      </div>
+    </section>
+
+    <!-- Top-Right Network & Offline Cache Status Pills -->
+    <div id="status-cluster" class="status-cluster">
+      <button id="btn-toggle-offline" class="status-pill online" title="Click to toggle Offline Mode simulation">
+        <span class="status-dot"></span>
+        <span id="offline-status-text">Online</span>
+      </button>
+      <button id="btn-quick-offline-maps" class="status-pill cache-pill" title="Manage downloaded offline maps">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span id="cached-tiles-badge">Offline Maps</span>
+      </button>
+    </div>
+
+    <!-- Active Trip Recording Compact HUD (Top Center-Right when recording) -->
+    <div id="recording-hud" class="recording-hud hidden" role="status" aria-live="polite">
+      <div class="rec-indicator">
+        <span class="rec-dot"></span>
+        <span id="rec-state-label">REC</span>
+      </div>
+      <div class="rec-metrics">
+        <span id="rec-duration">00:00</span>
+        <span class="rec-sep">·</span>
+        <span id="rec-distance">0.00 km</span>
+        <span class="rec-sep">·</span>
+        <span id="rec-speed">0 km/h</span>
+      </div>
+      <div class="rec-actions">
+        <button id="btn-rec-pause" class="rec-btn" title="Pause or resume recording">Pause</button>
+        <button id="btn-rec-stop" class="rec-btn stop" title="Stop and save trip">Stop</button>
+      </div>
+    </div>
+
+    <!-- Bottom-Left Live GPS Telemetry Capsule -->
+    <div id="gps-telemetry" class="gps-telemetry" aria-label="Live GPS telemetry">
+      <div class="telemetry-speed">
+        <span id="hud-speed">0</span>
+        <span class="telemetry-unit">km/h</span>
+      </div>
+      <div class="telemetry-meta">
+        <div class="telemetry-row">
+          <span id="hud-gps-dot" class="gps-signal-dot idle"></span>
+          <span id="hud-gps-label">GPS ready</span>
+        </div>
+        <div class="telemetry-sub" id="hud-coords">14.55470, 121.02440 · N 0°</div>
+      </div>
+    </div>
+
+    <!-- Bottom-Right Google Maps-style Floating Controls -->
+    <div id="map-controls" class="map-controls">
+      <button id="btn-sim-gps" class="fab-pill" title="Simulate live GPS movement on map">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        <span id="btn-sim-gps-label">Sim GPS</span>
+      </button>
+
+      <button id="btn-toggle-record" class="fab-circle" title="Record GPS trip & GPX" aria-label="Record GPS trip">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>
+      </button>
+
+      <div class="fab-zoom-group">
+        <button id="btn-zoom-in" class="fab-zoom-btn" title="Zoom in" aria-label="Zoom in">+</button>
+        <button id="btn-zoom-out" class="fab-zoom-btn" title="Zoom out" aria-label="Zoom out">−</button>
+      </div>
+
+      <button id="btn-recenter" class="fab-circle recenter" title="Center on my GPS location" aria-label="Center on my GPS location">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+      </button>
+    </div>
+
+    <!-- Bottom Place Details Card (Slides up when tapping a place or map pin) -->
+    <aside id="place-card" class="place-card hidden" aria-label="Place details">
+      <div class="place-card-header">
+        <div class="place-card-title-wrap">
+          <div class="place-card-badges">
+            <span id="place-card-category" class="badge-pill">Landmark</span>
+            <span id="place-card-distance" class="place-card-dist">450 m away</span>
+          </div>
+          <h2 id="place-card-name" class="place-card-name">Ayala Triangle Gardens</h2>
+          <p id="place-card-address" class="place-card-address">Paseo de Roxas, Makati</p>
+          <p id="place-card-notes" class="place-card-notes hidden"></p>
+        </div>
+        <button id="btn-close-place" class="icon-btn" aria-label="Close place details">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Inline Save / Edit Pin Form (collapsed unless saving custom pin) -->
+      <div id="place-save-form" class="place-save-form hidden">
+        <input id="input-pin-name" type="text" placeholder="Pin label (e.g. Home, Basecamp)" />
+        <div class="pin-form-row">
+          <select id="input-pin-category" aria-label="Pin category">
+            <option value="saved">Starred / Favorite</option>
+            <option value="landmark">Landmark</option>
+            <option value="food">Food & Cafe</option>
+            <option value="gas">Gas Station</option>
+            <option value="hospital">Hospital</option>
+            <option value="transit">Transit</option>
+            <option value="parking">Parking</option>
+            <option value="custom">Custom Pin</option>
+          </select>
+          <input id="input-pin-notes" type="text" placeholder="Optional note..." />
+        </div>
+        <div class="pin-form-actions">
+          <button id="btn-confirm-save-pin" class="btn-primary small">Save Offline</button>
+          <button id="btn-cancel-save-pin" class="btn-ghost small">Cancel</button>
+        </div>
+      </div>
+
+      <div class="place-card-actions">
+        <button id="btn-place-directions" class="btn-primary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M21.71 11.29l-9-9a1 1 0 0 0-1.42 0l-9 9a1 1 0 0 0 0 1.42l9 9a1 1 0 0 0 1.42 0l9-9a1 1 0 0 0 0-1.42zM14 14.5V12h-4v3H8v-4a1 1 0 0 1 1-1h5V7.5l3.5 3.5-3.5 3.5z"/></svg>
+          Directions
+        </button>
+        <button id="btn-place-save" class="btn-outline">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span id="btn-place-save-label">Save</span>
+        </button>
+        <button id="btn-place-copy" class="btn-outline">Copy Coords</button>
+      </div>
+    </aside>
+
+    <!-- Route Planner / Directions Drawer -->
+    <aside id="directions-panel" class="side-panel hidden" aria-label="Directions and route planner">
+      <div class="panel-header">
+        <div class="mode-tabs" role="tablist" aria-label="Travel mode">
+          <button class="mode-tab active" data-mode="driving" id="mode-driving" role="tab" aria-selected="true">Drive</button>
+          <button class="mode-tab" data-mode="cycling" id="mode-cycling" role="tab" aria-selected="false">Bike</button>
+          <button class="mode-tab" data-mode="walking" id="mode-walking" role="tab" aria-selected="false">Walk</button>
+        </div>
+        <button id="btn-close-directions" class="icon-btn" aria-label="Close directions">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="route-inputs-box">
+        <div class="route-dots-col" aria-hidden="true">
+          <span class="dot-origin"></span>
+          <span class="dot-line"></span>
+          <span class="dot-dest"></span>
+        </div>
+        <div class="route-fields-col">
+          <input id="route-origin-input" type="text" placeholder="Your GPS location" autocomplete="off" />
+          <input id="route-dest-input" type="text" placeholder="Choose destination..." autocomplete="off" />
+        </div>
+        <button id="btn-swap-route" class="icon-btn" title="Swap start and destination" aria-label="Swap origin and destination">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/></svg>
+        </button>
+      </div>
+
+      <div id="route-autocomplete" class="route-autocomplete hidden"></div>
+
+      <div id="route-summary-card" class="route-summary-card hidden">
+        <div class="route-summary-top">
+          <div>
+            <div class="route-summary-metrics">
+              <span id="route-duration" class="route-dur">8 min</span>
+              <span id="route-distance" class="route-dist">(2.4 km)</span>
+            </div>
+            <div id="route-eta-line" class="route-eta-line">Arrive by 9:42 PM</div>
+          </div>
+          <span id="route-source-badge" class="source-badge">Offline A*</span>
+        </div>
+
+        <div class="route-cta-row">
+          <button id="btn-start-nav" class="btn-primary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
+            Start Navigation
+          </button>
+          <button id="btn-start-nav-sim" class="btn-outline" title="Start turn-by-turn navigation with simulated GPS drive">
+            Simulate Drive
+          </button>
+        </div>
+
+        <div class="route-steps-header">Turn-by-turn steps</div>
+        <ol id="route-steps-list" class="route-steps-list"></ol>
+      </div>
+
+      <div id="route-empty-hint" class="panel-empty">
+        Select any place on the map or type a destination above to calculate an online or offline turn-by-turn route.
+      </div>
+    </aside>
+
+    <!-- Active Navigation Bottom Control Sheet -->
+    <footer id="nav-bottom-sheet" class="nav-bottom-sheet hidden" role="region" aria-label="Active navigation status">
+      <div class="nav-bottom-stats">
+        <div id="nav-rem-duration" class="nav-rem-dur">6 min</div>
+        <div class="nav-rem-sub">
+          <span id="nav-rem-distance">2.1 km</span>
+          <span>·</span>
+          <span id="nav-rem-eta">ETA 9:42 PM</span>
+        </div>
+      </div>
+      <div class="nav-bottom-actions">
+        <button id="btn-nav-sim-toggle" class="btn-outline small">Simulate</button>
+        <button id="btn-exit-nav" class="btn-danger small">Exit</button>
+      </div>
+    </footer>
+
+    <!-- Slide-Over Main Drawer (Offline Maps, Saved Places, Recorded Trips) -->
+    <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+    <aside id="main-drawer" class="main-drawer hidden" aria-label="Wayfinder menu">
+      <div class="drawer-brand">
+        <div class="brand-lockup">
+          <img src="./icons/icon-192.png" alt="Wayfinder logo" class="brand-icon" />
+          <div>
+            <div class="brand-name">Wayfinder</div>
+            <div class="brand-sub">Offline GPS Maps</div>
+          </div>
+        </div>
+        <button id="btn-close-drawer" class="icon-btn" aria-label="Close menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <nav class="drawer-tabs" role="tablist">
+        <button class="drawer-tab active" data-tab="offline" id="tab-offline" role="tab">Offline Maps</button>
+        <button class="drawer-tab" data-tab="saved" id="tab-saved" role="tab">Saved</button>
+        <button class="drawer-tab" data-tab="trips" id="tab-trips" role="tab">Trips & GPX</button>
+      </nav>
+
+      <!-- TAB 1: Offline Map Region Downloader & Storage -->
+      <div id="panel-offline" class="drawer-content">
+        <div class="storage-card">
+          <div class="storage-row">
+            <span class="storage-label">Offline Cache</span>
+            <strong id="storage-usage-text">0 tiles · 0 KB</strong>
+          </div>
+          <div class="storage-bar-track">
+            <div id="storage-bar-fill" class="storage-bar-fill" style="width: 4%"></div>
+          </div>
+          <div class="storage-sub-row">
+            <span id="storage-roads-text">1 offline street graph ready</span>
+            <button id="btn-clear-autocache" class="link-btn">Clear auto-cache</button>
+          </div>
+        </div>
+
+        <button id="btn-select-offline-area" class="btn-primary full-width">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Select Map Area to Download
+        </button>
+
+        <div class="section-heading">Downloaded Regions</div>
+        <div id="regions-list" class="item-list"></div>
+      </div>
+
+      <!-- TAB 2: Saved Places & Offline POIs -->
+      <div id="panel-saved" class="drawer-content hidden">
+        <div class="subfilter-row">
+          <button class="subfilter-btn active" data-saved-filter="saved" id="filter-saved-only">Starred Places</button>
+          <button class="subfilter-btn" data-saved-filter="all" id="filter-all-pois">All Offline POIs</button>
+        </div>
+        <div id="saved-places-list" class="item-list"></div>
+      </div>
+
+      <!-- TAB 3: Recorded Trips & GPX Import/Export -->
+      <div id="panel-trips" class="drawer-content hidden">
+        <div class="trips-action-row">
+          <button id="btn-drawer-record" class="btn-primary">Start Recording</button>
+          <label class="btn-outline file-upload-btn" for="input-import-gpx">
+            Import GPX
+            <input id="input-import-gpx" type="file" accept=".gpx,application/gpx+xml,text/xml" hidden />
+          </label>
+        </div>
+        <div class="section-heading">Saved GPS Tracks</div>
+        <div id="trips-list" class="item-list"></div>
+      </div>
+    </aside>
+
+    <!-- Bottom Floating Sheet for Offline Area Download Framing -->
+    <aside id="download-sheet" class="download-sheet hidden" aria-label="Download offline map region">
+      <div class="download-sheet-header">
+        <div>
+          <h3>Download Offline Region</h3>
+          <p class="muted-text">Pan or zoom the map to frame the area inside the blue border</p>
+        </div>
+        <button id="btn-cancel-area-select" class="icon-btn" aria-label="Cancel selection">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="download-form">
+        <div class="download-form-row">
+          <input id="input-region-name" type="text" placeholder="Region name (e.g. Makati & BGC)" value="My Offline Area" />
+          <select id="select-region-detail" aria-label="Map detail level">
+            <option value="overview">Overview (z12–z14)</option>
+            <option value="street" selected>Street Detail (z13–z15)</option>
+            <option value="high">High Detail (z14–z16)</option>
+          </select>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="check-include-roads" type="checkbox" checked />
+          <span>Also download offline streets & POIs (for offline routing & search)</span>
+        </label>
+
+        <div id="download-estimate-bar" class="download-estimate-bar">
+          <span id="download-estimate-text">Estimating tiles...</span>
+          <strong id="download-estimate-size">~1.2 MB</strong>
+        </div>
+
+        <div id="download-progress-wrap" class="download-progress-wrap hidden">
+          <div class="progress-bar-track">
+            <div id="download-progress-fill" class="progress-bar-fill" style="width: 0%"></div>
+          </div>
+          <div id="download-progress-label" class="progress-label">Preparing download...</div>
+        </div>
+
+        <div class="download-sheet-actions">
+          <button id="btn-start-download" class="btn-primary">Download Now</button>
+          <button id="btn-abort-download" class="btn-outline hidden">Cancel Download</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
