@@ -203,6 +203,15 @@ const els = {
   btnStartDownload: $('btn-start-download'),
   btnAbortDownload: $('btn-abort-download'),
 
+  btnGpsBannerPill: $('btn-gps-banner-pill'),
+  gpsBannerPillText: $('gps-banner-pill-text'),
+  locationPromptBackdrop: $('location-prompt-backdrop'),
+  locPromptTitle: $('loc-prompt-title'),
+  locPromptDesc: $('loc-prompt-desc'),
+  locPromptHint: $('loc-prompt-hint'),
+  btnAllowLocation: $('btn-allow-location'),
+  btnDismissLocation: $('btn-dismiss-location'),
+
   toast: $('toast'),
 };
 
@@ -462,14 +471,15 @@ async function initApp() {
     showPlaceCard(dropped, { dropMarker: true });
   });
 
-  // Initialize 60fps Frame-Locked GPS Engine
+  // Initialize 60fps Frame-Locked GPS Engine with mobile permission & error callbacks
   gpsEngine = new GPSEngine({
     onPosition: handleGpsPosition,
     onStatus: handleGpsStatus,
+    onError: handleGpsError,
+    onPermissionChange: handlePermissionStateChange,
   });
 
   gpsEngine.setManualFix(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng);
-  gpsEngine.startRealGPS();
 
   bindEvents();
   updateOfflineUiState();
@@ -477,6 +487,136 @@ async function initApp() {
   await renderOfflineVectorRoads();
   await refreshStorageStats();
   registerServiceWorker();
+
+  // Actively check & request GPS location on launch (handles mobile PWAs & GPS-off devices)
+  await initiateLocationAccessOnStartup();
+}
+
+// ============================================================================
+// Mobile-Friendly Location Permission & GPS-Off Recovery Flow
+// ============================================================================
+
+let locationPromptDismissed = false;
+let startupPromptTimer = null;
+
+async function initiateLocationAccessOnStartup() {
+  const perm = await gpsEngine.inspectPermission();
+
+  if (perm === 'unsupported') {
+    showLocationPrompt('unsupported');
+    return;
+  }
+
+  if (perm === 'denied') {
+    showLocationPrompt('denied');
+    return;
+  }
+
+  // Trigger browser/OS geolocation prompt immediately via getCurrentPosition()
+  gpsEngine.requestLocation({ highAccuracy: true, userInitiated: false });
+
+  // On iOS Safari / installed mobile PWAs, silent startup requests can be held back
+  // until a user tap or fail slowly if phone Location is OFF — show the Enable Location
+  // card after 900ms if we still don't have a real GPS fix.
+  clearTimeout(startupPromptTimer);
+  startupPromptTimer = setTimeout(() => {
+    if (!gpsEngine.hasRealFix && !gpsEngine.isSimulating() && !locationPromptDismissed) {
+      if (gpsEngine.lastErrorCode === 1) {
+        showLocationPrompt('denied');
+      } else if (gpsEngine.lastErrorCode === 2) {
+        showLocationPrompt('unavailable');
+      } else if (gpsEngine.lastErrorCode === 3) {
+        showLocationPrompt('timeout');
+      } else {
+        showLocationPrompt('prompt');
+      }
+    }
+  }, 900);
+}
+
+function showLocationPrompt(mode = 'prompt') {
+  const iconWrap = els.locationPromptBackdrop.querySelector('.loc-prompt-icon-wrap');
+
+  if (mode === 'unavailable') {
+    iconWrap?.classList.add('warn');
+    els.locPromptTitle.textContent = 'Turn On Device Location';
+    els.locPromptDesc.textContent =
+      'Your phone’s Location / GPS appears to be turned off, so Wayfinder cannot find your position yet.';
+    els.locPromptHint.textContent =
+      'Swipe down your phone’s quick settings and switch Location (GPS) ON, then tap Enable Location below.';
+    els.locPromptHint.classList.remove('hidden');
+    els.btnAllowLocation.textContent = 'Enable Location';
+    els.gpsBannerPillText.textContent = 'Turn on GPS';
+  } else if (mode === 'denied') {
+    iconWrap?.classList.add('warn');
+    els.locPromptTitle.textContent = 'Location Permission Needed';
+    els.locPromptDesc.textContent =
+      'Location access is blocked or turned off on your device. Allow location access so Wayfinder can center on you instead of the default map.';
+    els.locPromptHint.textContent =
+      'Make sure your phone’s Location toggle is ON, and allow Location for Wayfinder in your browser or phone app permissions, then tap Try Again.';
+    els.locPromptHint.classList.remove('hidden');
+    els.btnAllowLocation.textContent = 'Try Again';
+    els.gpsBannerPillText.textContent = 'Allow Location';
+  } else if (mode === 'timeout') {
+    iconWrap?.classList.add('warn');
+    els.locPromptTitle.textContent = 'Waiting for GPS Signal';
+    els.locPromptDesc.textContent =
+      'Still trying to get your position. Make sure your device’s Location is turned on and try again.';
+    els.locPromptHint.textContent =
+      'Indoors, turning on Wi-Fi alongside Location helps your phone lock onto your position much faster.';
+    els.locPromptHint.classList.remove('hidden');
+    els.btnAllowLocation.textContent = 'Retry Location';
+    els.gpsBannerPillText.textContent = 'Retry GPS';
+  } else if (mode === 'unsupported') {
+    iconWrap?.classList.add('warn');
+    els.locPromptTitle.textContent = 'GPS Unavailable';
+    els.locPromptDesc.textContent =
+      'This browser does not expose GPS location. You can still browse offline maps or use Sim GPS.';
+    els.locPromptHint.classList.add('hidden');
+    els.btnAllowLocation.textContent = 'Try Again';
+    els.gpsBannerPillText.textContent = 'GPS unavailable';
+  } else {
+    iconWrap?.classList.remove('warn');
+    els.locPromptTitle.textContent = 'Enable Your Location';
+    els.locPromptDesc.textContent =
+      'Allow Wayfinder to access your device’s GPS so the map jumps straight to your real location for live tracking and turn-by-turn navigation.';
+    els.locPromptHint.textContent =
+      'If your phone’s Location switch is off, turn it ON first, then tap Enable Location below.';
+    els.locPromptHint.classList.remove('hidden');
+    els.btnAllowLocation.textContent = 'Enable Location';
+    els.gpsBannerPillText.textContent = 'Turn on GPS';
+  }
+
+  els.locationPromptBackdrop.classList.remove('hidden');
+  els.btnGpsBannerPill.classList.add('hidden');
+}
+
+function hideLocationPrompt({ showRetryPill = false } = {}) {
+  els.locationPromptBackdrop.classList.add('hidden');
+  if (showRetryPill && !gpsEngine.hasRealFix && !gpsEngine.isSimulating()) {
+    els.btnGpsBannerPill.classList.remove('hidden');
+  } else {
+    els.btnGpsBannerPill.classList.add('hidden');
+  }
+}
+
+function handlePermissionStateChange(permState) {
+  if (permState === 'granted' && gpsEngine.hasRealFix) {
+    hideLocationPrompt({ showRetryPill: false });
+  }
+}
+
+function handleGpsError({ code, reason, userInitiated }) {
+  clearTimeout(startupPromptTimer);
+  if (gpsEngine.hasRealFix || gpsEngine.isSimulating()) return;
+
+  const mode = code === 1 ? 'denied' : code === 2 ? 'unavailable' : reason || 'timeout';
+  if (!locationPromptDismissed || userInitiated) {
+    showLocationPrompt(mode);
+  } else {
+    els.gpsBannerPillText.textContent = code === 1 ? 'Allow Location' : 'Turn on GPS';
+    els.btnGpsBannerPill.classList.remove('hidden');
+  }
 }
 
 // ============================================================================
@@ -485,6 +625,17 @@ async function initApp() {
 
 function handleGpsPosition(fix) {
   const latLng = L.latLng(fix.lat, fix.lng);
+
+  // On the very first real GPS lock, dismiss any prompt and fly straight off default BGC!
+  if (fix.isFirstRealFix) {
+    clearTimeout(startupPromptTimer);
+    locationPromptDismissed = false;
+    hideLocationPrompt({ showRetryPill: false });
+    state.followGps = true;
+    els.btnRecenter.classList.add('following');
+    map.flyTo(latLng, 16, { duration: 0.7 });
+    showToast('Located your live GPS position');
+  }
 
   if (!gpsMarker) {
     const initRadius = Math.min(180, fix.accuracy || 15);
@@ -534,7 +685,7 @@ function handleGpsPosition(fix) {
   }
 
   // Frame-locked camera follow: avoids Leaflet pan-animation restart stutter during 60fps updates
-  if (state.followGps) {
+  if (state.followGps && !fix.isFirstRealFix) {
     if (fix.isFrameUpdate) {
       map.setView(latLng, map.getZoom(), { animate: false });
     } else {
@@ -581,7 +732,7 @@ function handleGpsStatus(status, message) {
       ? 'Searching GPS...'
       : status === 'denied'
       ? 'GPS blocked'
-      : 'GPS standby';
+      : 'GPS off';
 
   if (status === 'locked') {
     els.hudGpsLabel.title = message;
@@ -1768,12 +1919,53 @@ function bindEvents() {
   els.btnRecenter.addEventListener('click', () => {
     state.followGps = true;
     els.btnRecenter.classList.add('following');
+    if (!gpsEngine.isSimulating() && !gpsEngine.hasRealFix) {
+      locationPromptDismissed = false;
+      gpsEngine.requestLocation({ highAccuracy: true, userInitiated: true });
+      showToast('Requesting your live GPS location...');
+      return;
+    }
     const pt = getCurrentLocationPoint();
     map.flyTo([pt.lat, pt.lng], Math.max(15, map.getZoom()), { duration: 0.5 });
-    if (!gpsEngine.isSimulating()) {
-      gpsEngine.startRealGPS();
-    }
   });
+
+  // Location Permission Modal & Compact GPS Retry Pill
+  els.btnAllowLocation.addEventListener('click', () => {
+    locationPromptDismissed = false;
+    hideLocationPrompt({ showRetryPill: false });
+    showToast('Requesting GPS location...');
+    gpsEngine.requestLocation({ highAccuracy: true, userInitiated: true });
+  });
+
+  els.btnDismissLocation.addEventListener('click', () => {
+    locationPromptDismissed = true;
+    hideLocationPrompt({ showRetryPill: true });
+  });
+
+  els.btnGpsBannerPill.addEventListener('click', () => {
+    locationPromptDismissed = false;
+    const mode =
+      gpsEngine.lastErrorCode === 1
+        ? 'denied'
+        : gpsEngine.lastErrorCode === 2
+        ? 'unavailable'
+        : 'prompt';
+    showLocationPrompt(mode);
+  });
+
+  // Automatically re-check GPS when user turns Location ON in phone settings and returns
+  const handleAppForeground = () => {
+    if (document.visibilityState === 'hidden') return;
+    if (!gpsEngine.hasRealFix && !gpsEngine.isSimulating()) {
+      gpsEngine.inspectPermission().then((perm) => {
+        if (perm !== 'denied' && perm !== 'unsupported') {
+          gpsEngine.requestLocation({ highAccuracy: true, userInitiated: false });
+        }
+      });
+    }
+  };
+  document.addEventListener('visibilitychange', handleAppForeground);
+  window.addEventListener('focus', handleAppForeground);
 
   els.btnSimGps.addEventListener('click', () => {
     if (gpsEngine.isSimulating()) {
@@ -1781,6 +1973,8 @@ function bindEvents() {
       gpsEngine.startRealGPS();
       showToast('GPS Simulator stopped');
     } else {
+      clearTimeout(startupPromptTimer);
+      hideLocationPrompt({ showRetryPill: false });
       state.followGps = true;
       els.btnRecenter.classList.add('following');
       gpsEngine.startSimulation({

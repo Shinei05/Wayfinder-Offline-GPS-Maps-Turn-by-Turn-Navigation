@@ -407,6 +407,30 @@
       </div>
     </aside>
 
+    <!-- Compact Floating GPS Retry Pill (visible when GPS is off/denied and modal dismissed) -->
+    <button id="btn-gps-banner-pill" class="gps-banner-pill hidden" aria-label="Turn on GPS location">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+      <span id="gps-banner-pill-text">Turn on GPS</span>
+    </button>
+
+    <!-- Location Permission / Turn On GPS Modal -->
+    <div id="location-prompt-backdrop" class="location-prompt-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="loc-prompt-title">
+      <div class="location-prompt-card">
+        <div class="loc-prompt-icon-wrap" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+        </div>
+        <h2 id="loc-prompt-title" class="loc-prompt-title">Turn On Location Access</h2>
+        <p id="loc-prompt-desc" class="loc-prompt-desc">
+          Wayfinder needs access to your device's GPS to show your live location, track speed, and navigate from where you are.
+        </p>
+        <p id="loc-prompt-hint" class="loc-prompt-hint hidden"></p>
+        <div class="loc-prompt-actions">
+          <button id="btn-allow-location" class="btn-primary full-width">Enable Location</button>
+          <button id="btn-dismiss-location" class="btn-ghost full-width">Not now</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
