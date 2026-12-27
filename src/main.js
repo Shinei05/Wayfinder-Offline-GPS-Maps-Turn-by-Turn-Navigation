@@ -399,7 +399,7 @@ async function initApp() {
     inertiaMaxSpeed: 1600,
     wheelDebounceTime: 25,
     wheelPxPerZoomLevel: 90,
-    zoomSnap: 0.5,
+    zoomSnap: 1,
     zoomDelta: 1,
   });
 
@@ -1216,10 +1216,11 @@ function getSelectedFrameBounds() {
 }
 
 function getSelectedZoomRange() {
+  const retinaBoost = L.Browser.retina ? 1 : 0;
   const mode = els.selectRegionDetail.value;
-  if (mode === 'overview') return { minZoom: 12, maxZoom: 14 };
-  if (mode === 'high') return { minZoom: 14, maxZoom: 16 };
-  return { minZoom: 13, maxZoom: 15 };
+  if (mode === 'overview') return { minZoom: 12 + retinaBoost, maxZoom: 14 + retinaBoost };
+  if (mode === 'high') return { minZoom: 14 + retinaBoost, maxZoom: Math.min(18, 16 + retinaBoost) };
+  return { minZoom: 13 + retinaBoost, maxZoom: 15 + retinaBoost };
 }
 
 function enterDownloadAreaMode() {

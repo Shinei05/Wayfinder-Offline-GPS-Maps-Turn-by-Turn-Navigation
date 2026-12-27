@@ -4,7 +4,7 @@
  * Map tiles & user data are stored deterministically in IndexedDB by the app.
  */
 
-const CACHE_NAME = 'wayfinder-shell-v2';
+const CACHE_NAME = 'wayfinder-shell-v3';
 const PRECACHE_URLS = [
   './',
   './index.html',

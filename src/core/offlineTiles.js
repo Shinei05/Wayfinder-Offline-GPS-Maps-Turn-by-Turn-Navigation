@@ -12,23 +12,28 @@ import L from 'leaflet';
 import { getTile, putTile, saveRegion, saveRoadGraph, savePlacesBatch } from './db.js';
 import { getTilesInBounds, haversineDistance } from './geo.js';
 
-export function buildTileUrl(z, x, y, provider = 'arcgis') {
-  if (provider === 'osm') {
-    return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+const OSMFR_SUBDOMAINS = ['a', 'b', 'c'];
+
+export function buildTileUrl(z, x, y, provider = 'osm') {
+  if (provider === 'osmfr') {
+    const s = OSMFR_SUBDOMAINS[(x + y) % OSMFR_SUBDOMAINS.length];
+    return `https://${s}.tile.openstreetmap.fr/osmfr/${z}/${x}/${y}.png`;
   }
-  // Esri / ArcGIS World Street Map — crisp light street cartography, CORS-enabled, no API key required
-  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
+  if (provider === 'arcgis') {
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
+  }
+  // OpenStreetMap Standard — lossless PNG, crisp labels & full building footprints up to z19
+  return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 }
 
 // --- In-memory LRU ObjectURL cache for instant zero-jank tile reuse ---
-const MAX_MEM_TILES = 240;
+const MAX_MEM_TILES = 300;
 const memoryTileCache = new Map(); // key -> objectUrl
 const inFlightFetches = new Map(); // key -> Promise<string | null>
 
 function getMemTile(key) {
   const url = memoryTileCache.get(key);
   if (!url) return null;
-  // Refresh LRU recency
   memoryTileCache.delete(key);
   memoryTileCache.set(key, url);
   return url;
@@ -59,7 +64,7 @@ export function clearMemoryTileCache() {
   memoryTileCache.clear();
 }
 
-// --- Cached Offline Fallback Tile Generator (max 2 canvases per zoom level) ---
+// --- Cached 2x HiDPI Offline Fallback Tile Generator (max 2 canvases per zoom level) ---
 const fallbackTileCache = new Map();
 
 function getOfflineFallbackTile(z, x, y) {
@@ -69,9 +74,10 @@ function getOfflineFallbackTile(z, x, y) {
   if (cached) return cached;
 
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
 
   ctx.fillStyle = '#F2F3F5';
   ctx.fillRect(0, 0, 256, 256);
@@ -120,19 +126,20 @@ const scheduleIdle =
     : (fn) => setTimeout(fn, 60);
 
 /**
- * Custom Leaflet TileLayer with RAM LRU cache, IndexedDB persistence,
- * async image decoding, and zero-jank offline fallback tiles.
+ * Custom Leaflet TileLayer with HiDPI Retina support, lossless PNG tiles,
+ * RAM LRU cache, IndexedDB persistence, and async image decoding.
  */
 export class OfflineTileLayer extends L.TileLayer {
   constructor(options = {}) {
     super('', {
       minZoom: 3,
       maxZoom: 19,
-      maxNativeZoom: 18,
+      maxNativeZoom: 19,
+      detectRetina: true,
       keepBuffer: 4,
       updateWhenZooming: false,
       updateWhenIdle: false,
-      attribution: '&copy; Esri &copy; OpenStreetMap · Wayfinder Offline',
+      attribution: '&copy; OpenStreetMap contributors · Wayfinder Offline',
       ...options,
     });
     this._offlineMode = Boolean(options.offlineMode);
@@ -156,11 +163,13 @@ export class OfflineTileLayer extends L.TileLayer {
     img.className = 'leaflet-tile';
     img.decoding = 'async';
 
-    const { z, x, y } = coords;
+    // Apply Leaflet's detectRetina zoomOffset so HiDPI phones load 2x-density tiles
+    const z = this._getZoomForUrl();
+    const { x, y } = coords;
     const n = Math.pow(2, z);
     const wrappedX = ((x % n) + n) % n;
 
-    if (y < 0 || y >= n) {
+    if (y < 0 || y >= n || z < 0 || z > 19) {
       img.src = getOfflineFallbackTile(z, wrappedX, y);
       done(null, img);
       return img;
@@ -249,9 +258,12 @@ export class OfflineTileLayer extends L.TileLayer {
   }
 
   async _fetchAndCache(key, z, x, y) {
-    let blob = await this._fetchTileBlob(z, x, y, 'arcgis');
+    let blob = await this._fetchTileBlob(z, x, y, 'osm');
     if (!blob) {
-      blob = await this._fetchTileBlob(z, x, y, 'osm');
+      blob = await this._fetchTileBlob(z, x, y, 'osmfr');
+    }
+    if (!blob) {
+      blob = await this._fetchTileBlob(z, x, y, 'arcgis');
     }
     if (!blob) return null;
 
@@ -457,7 +469,7 @@ export async function downloadOfflineRegion({
           totalBytes += existing.size || existing.blob.size || 0;
         } else {
           let blob = null;
-          for (const provider of ['arcgis', 'osm']) {
+          for (const provider of ['osm', 'osmfr', 'arcgis']) {
             try {
               const res = await fetch(buildTileUrl(z, x, y, provider), {
                 mode: 'cors',

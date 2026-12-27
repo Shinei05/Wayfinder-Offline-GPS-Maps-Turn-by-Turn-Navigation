@@ -5,7 +5,7 @@
  */
 
 const DB_NAME = 'wayfinder_offline_db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 const STORES = {
   TILES: 'tiles',
@@ -54,7 +54,7 @@ export function openDB() {
       if (!db.objectStoreNames.contains(STORES.TILES)) {
         const tileStore = db.createObjectStore(STORES.TILES, { keyPath: 'key' });
         tileStore.createIndex('cachedAt', 'cachedAt', { unique: false });
-      } else if (event.oldVersion < 2) {
+      } else if (event.oldVersion < 3) {
         event.target.transaction.objectStore(STORES.TILES).clear();
       }
       if (!db.objectStoreNames.contains(STORES.REGIONS)) {

@@ -1849,7 +1849,3 @@ button,
   -webkit-overflow-scrolling: touch;
 }
 
-.leaflet-tile-pane {
-  will-change: transform;
-}
-
